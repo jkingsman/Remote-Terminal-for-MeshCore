@@ -344,6 +344,16 @@ export function App() {
     markAllRead,
     refreshUnreads,
   } = useUnreadCounts(channels, contacts, activeConversation);
+  // Opening the mobile drawer should always show the server's latest read
+  // state, even after iOS suspended the WebSocket while the page was idle.
+  const previousSidebarOpenRef = useRef(sidebarOpen);
+  useEffect(() => {
+    if (sidebarOpen && !previousSidebarOpenRef.current) {
+      void refreshUnreads();
+    }
+    previousSidebarOpenRef.current = sidebarOpen;
+  }, [sidebarOpen, refreshUnreads]);
+
   useFaviconBadge(unreadCounts, mentions, channels);
   useUnreadTitle(unreadCounts, contacts, channels);
 

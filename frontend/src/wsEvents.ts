@@ -20,6 +20,11 @@ export interface ChannelDeletedPayload {
   key: string;
 }
 
+export interface ReadStateChangedPayload {
+  scope: 'channel' | 'contact' | 'all';
+  key?: string;
+}
+
 export interface ToastPayload {
   message: string;
   details?: string;
@@ -35,6 +40,7 @@ export type KnownWsEvent =
   | { type: 'channel_deleted'; data: ChannelDeletedPayload }
   | { type: 'raw_packet'; data: RawPacket }
   | { type: 'message_acked'; data: MessageAckedPayload }
+  | { type: 'read_state_changed'; data: ReadStateChangedPayload }
   | { type: 'error'; data: ToastPayload }
   | { type: 'success'; data: ToastPayload }
   | { type: 'pong'; data?: null };
@@ -68,6 +74,7 @@ export function parseWsEvent(raw: string): ParsedWsEvent {
     case 'channel_deleted':
     case 'raw_packet':
     case 'message_acked':
+    case 'read_state_changed':
     case 'error':
     case 'success':
       return {

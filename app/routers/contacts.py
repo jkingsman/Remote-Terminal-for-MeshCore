@@ -356,6 +356,9 @@ async def mark_contact_read(public_key: str) -> dict:
     if not updated:
         raise HTTPException(status_code=500, detail="Failed to update read state")
 
+    from app.websocket import broadcast_event
+
+    broadcast_event("read_state_changed", {"scope": "contact", "key": contact.public_key})
     return {"status": "ok", "public_key": contact.public_key}
 
 

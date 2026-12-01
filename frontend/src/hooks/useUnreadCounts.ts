@@ -84,20 +84,18 @@ export function useUnreadCounts(
     }
   }, []);
 
-  // Fetch unreads from the server-side endpoint.
-  // Also re-marks the active conversation as read so the server's last_read_at
-  // stays current (otherwise subsequent fetches would re-report the same unreads).
+  // Multiple requests can overlap; ignore older results to prevent UI regressions.
+  const requestSequenceRef = useRef(0);
+
+  // Read-only refresh: NEVER mark the active conversation here, otherwise
+  // a read-state broadcast would trigger an endless broadcast/refresh loop.
   const fetchUnreads = useCallback(async () => {
+    const sequence = ++requestSequenceRef.current;
     try {
-      applyUnreads(await api.getUnreads());
+      const data = await api.getUnreads();
+      if (sequence === requestSequenceRef.current) applyUnreads(data);
     } catch (err) {
       console.error('Failed to fetch unreads:', err);
-    }
-    const ac = activeConvRef.current;
-    if (ac?.type === 'channel') {
-      api.markChannelRead(ac.id).catch(() => {});
-    } else if (ac?.type === 'contact') {
-      api.markContactRead(ac.id).catch(() => {});
     }
   }, [applyUnreads]);
 
@@ -111,8 +109,11 @@ export function useUnreadCounts(
   const contactsLen = contacts.length;
   const hasObservedCountsRef = useRef(false);
   useEffect(() => {
+    const sequence = ++requestSequenceRef.current;
     takePrefetchOrFetch('unreads', api.getUnreads)
-      .then(applyUnreads)
+      .then((data) => {
+        if (sequence === requestSequenceRef.current) applyUnreads(data);
+      })
       .catch((err) => {
         console.error('Failed to fetch unreads:', err);
       });
@@ -124,6 +125,37 @@ export function useUnreadCounts(
     }
     fetchUnreads();
   }, [channelsLen, contactsLen, fetchUnreads]);
+
+  // Recover read-state changes missed while the tab was suspended or offline.
+  // The WebSocket event provides immediate updates for active sessions.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void fetchUnreads();
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [fetchUnreads]);
+
+  // Mobile browsers (notably iOS Safari / home-screen PWAs) may suspend an
+  // apparently-open WebSocket. Periodic, read-only reconciliation keeps sidebar
+  // badges consistent even if a broadcast is missed. Hidden tabs make no calls.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void fetchUnreads();
+    }, 10000);
+    const onPageShow = () => {
+      if (document.visibilityState === 'visible') void fetchUnreads();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [fetchUnreads]);
 
   // Mark conversation as read when user views it
   // Calls server API to persist read state across devices
@@ -215,7 +247,15 @@ export function useUnreadCounts(
       const updated = setLastMessageTime(stateKey, timestamp);
       setLastMessageTimes(updated);
 
-      if (!isActiveConversation && !msg.outgoing && isNewMessage) {
+      if (isActiveConversation && !msg.outgoing && isNewMessage) {
+        // Persist reads for messages arriving while the conversation is open.
+        // This is a write only on new messages, never on refresh broadcasts.
+        if (msg.type === 'CHAN' && msg.conversation_key) {
+          api.markChannelRead(msg.conversation_key).catch(console.error);
+        } else if (msg.type === 'PRIV' && msg.conversation_key) {
+          api.markContactRead(msg.conversation_key).catch(console.error);
+        }
+      } else if (!isActiveConversation && !msg.outgoing && isNewMessage) {
         incrementUnread(stateKey, msg.id, hasMention);
       }
     },

@@ -176,6 +176,9 @@ export function useRealtimeAppState({
           description: success.details,
         });
       },
+      onReadStateChanged: () => {
+        void refreshUnreads();
+      },
       onReconnect: () => {
         clearRawPackets();
         reconcileOnReconnect();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { Channel, HealthStatus, Contact, Message, MessagePath, RawPacket } from './types';
-import { parseWsEvent } from './wsEvents';
+import { parseWsEvent, type ReadStateChangedPayload } from './wsEvents';
 
 interface ErrorEvent {
   message: string;
@@ -30,6 +30,7 @@ export interface UseWebSocketOptions {
   onError?: (error: ErrorEvent) => void;
   onSuccess?: (success: SuccessEvent) => void;
   onReconnect?: () => void;
+  onReadStateChanged?: (event: ReadStateChangedPayload) => void;
 }
 
 export function useWebSocket(options: UseWebSocketOptions) {
@@ -129,6 +130,9 @@ export function useWebSocket(options: UseWebSocketOptions) {
             break;
           case 'raw_packet':
             handlers.onRawPacket?.(msg.data as RawPacket);
+            break;
+          case 'read_state_changed':
+            handlers.onReadStateChanged?.(msg.data as ReadStateChangedPayload);
             break;
           case 'message_acked': {
             const ackData = msg.data as {
