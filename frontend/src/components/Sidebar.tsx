@@ -903,6 +903,8 @@ export function Sidebar({
       className="sidebar w-60 h-full min-h-0 overflow-hidden bg-card border-r border-border flex flex-col"
       aria-label="Conversations"
     >
+      {/* On mobile, keep the first action away from the hamburger tap target. */}
+      <div className="h-12 shrink-0 md:hidden" aria-hidden="true" />
       {/* Header */}
       <div className="px-3 py-2 border-b border-border">
         <Button
