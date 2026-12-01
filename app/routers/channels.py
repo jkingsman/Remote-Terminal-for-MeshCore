@@ -342,6 +342,8 @@ async def mark_channel_read(key: str) -> dict:
     if not updated:
         raise HTTPException(status_code=500, detail="Failed to update read state")
 
+    # Notify other browser sessions; read state is server-owned, not radio traffic.
+    broadcast_event("read_state_changed", {"scope": "channel", "key": channel.key})
     return {"status": "ok", "key": channel.key}
 
 

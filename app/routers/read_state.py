@@ -52,5 +52,8 @@ async def mark_all_read() -> dict:
     await ContactRepository.mark_all_read(now)
     await ChannelRepository.mark_all_read(now)
 
+    from app.websocket import broadcast_event
+
+    broadcast_event("read_state_changed", {"scope": "all"})
     logger.info("Marked all contacts and channels as read at %d", now)
     return {"status": "ok", "timestamp": now}
